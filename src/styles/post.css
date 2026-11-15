@@ -1,3 +1,24 @@
+/* Post window layout: toolbar, then Document Map + document, then status bar */
+.doc-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+}
+
+.document-main {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
+.document-pane {
+  position: relative;
+  flex: 1;
+  display: flex;
+  min-width: 0;
+}
+
 /* Word 97 document area */
 .document-wrapper {
   background: #808080;
@@ -10,7 +31,8 @@
 .document-body {
   background: white;
   width: 100%;
-  max-width: 680px;
+  /* About 70 characters a line at the Normal size */
+  max-width: 720px;
   min-height: 900px;
   padding: 48px 56px;
   box-shadow: 2px 2px 6px rgba(0,0,0,0.4);
@@ -23,14 +45,14 @@
 }
 
 /* Font scale variants */
-.document-body.font-small { font-size: 14px; }
-.document-body.font-normal { font-size: 16px; }
-.document-body.font-large { font-size: 20px; }
+.document-body.font-small { font-size: 16px; }
+.document-body.font-normal { font-size: 18px; }
+.document-body.font-large { font-size: 21px; }
 
 .document-body h1 { font-size: 2em; margin-bottom: 0.5em; }
 .document-body h2 { font-size: 1.5em; margin: 1em 0 0.5em; }
 .document-body h3 { font-size: 1.25em; margin: 1em 0 0.5em; }
-.document-body p { line-height: 1.6; margin: 0.75em 0; }
+.document-body p { line-height: 1.65; margin: 0.8em 0; }
 .document-body ul, .document-body ol { padding-left: 2em; }
 .document-body li { line-height: 1.6; margin: 0.25em 0; }
 .document-body blockquote {
@@ -182,6 +204,256 @@
 .audio-vol-icon { font-size: 12px; line-height: 1; }
 .audio-volume { width: 64px; }
 
+/* ── Document Map (src/scripts/reader/doc-map.ts) ─────────────────────── */
+.doc-map {
+  display: flex;
+  flex-direction: column;
+  width: 210px;
+  flex-shrink: 0;
+  background: #fff;
+  border-right: 2px solid;
+  border-right-color: #808080;
+  box-shadow: 1px 0 0 #fff;
+  font-family: Arial, sans-serif;
+  font-size: 11px;
+}
+.doc-map[hidden] { display: none; }
+.doc-map-title {
+  padding: 3px 6px;
+  background: silver;
+  border-bottom: 1px solid #808080;
+}
+.doc-map-list {
+  flex: 1;
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+  overflow-y: auto;
+}
+.doc-map-list button {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: 2px 6px 2px 8px;
+  border: none;
+  box-shadow: none;
+  background: none;
+  color: #000;
+  font: inherit;
+  text-align: left;
+  line-height: 1.35;
+  cursor: pointer;
+}
+.doc-map-list .level-3 button { padding-left: 20px; }
+.doc-map-list button:hover { text-decoration: underline; }
+.doc-map-list button[aria-current="true"] {
+  background: #000080;
+  color: #fff;
+}
+
+/* ── Status bar (src/scripts/reader/status.ts) ─────────────────────────── */
+.doc-status {
+  flex-shrink: 0;
+  font-family: Arial, sans-serif;
+}
+.doc-status .status-bar-field {
+  white-space: nowrap;
+}
+.doc-status .st-readers {
+  cursor: default;
+}
+.doc-status .status-bar-field[hidden] { display: none; }
+
+/* ── Other readers' positions, beside the scrollbar (live.ts) ──────────── */
+.reader-rail {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 18px;
+  width: 6px;
+  pointer-events: none;
+}
+.rail-tick {
+  position: absolute;
+  right: 0;
+  width: 10px;
+  height: 4px;
+  margin-top: -2px;
+  border: 1px solid #fff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4);
+  transition: top 0.6s ease;
+  pointer-events: auto;
+}
+
+/* ── Dialogs inside the document (resume reading, share quote) ─────────── */
+.doc-dialog {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.15);
+}
+.doc-dialog[hidden] { display: none; }
+.doc-dialog-box {
+  max-width: min(560px, calc(100% - 24px));
+  padding: 3px;
+  background: silver;
+  box-shadow: inset -1px -1px #0a0a0a, inset 1px 1px #dfdfdf, inset -2px -2px grey, inset 2px 2px #fff, 3px 3px 8px rgba(0, 0, 0, 0.35);
+  font-family: Arial, sans-serif;
+  font-size: 12px;
+}
+.doc-dialog-title {
+  padding: 3px 6px;
+  background: linear-gradient(90deg, navy, #1084d0);
+  color: #fff;
+  font-weight: bold;
+}
+.doc-dialog-body {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 14px 14px 6px;
+}
+.doc-dialog-body img.doc-dialog-icon {
+  width: 32px;
+  height: 32px;
+  image-rendering: pixelated;
+}
+.doc-dialog-body p { margin: 0 0 8px; line-height: 1.4; }
+.doc-dialog-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 10px 10px;
+}
+.quote-preview {
+  display: block;
+  width: 100%;
+  max-width: 520px;
+  border: 1px solid #808080;
+}
+
+/* ── Citations (built by rehypeCitations in astro.config.ts) ───────────── */
+.document-body a.cite {
+  color: #000080;
+  text-decoration: none;
+  font-size: 0.8em;
+  vertical-align: 0.15em;
+  border-bottom: 1px dotted #000080;
+  cursor: help;
+}
+.document-body a.cite:hover,
+.document-body a.cite[aria-expanded="true"] {
+  background: #000080;
+  color: #fff;
+}
+/* Win98 tooltip */
+.cite-tip {
+  position: fixed;
+  z-index: 30;
+  max-width: 340px;
+  padding: 4px 7px 5px;
+  background: #ffffe1;
+  border: 1px solid #000;
+  box-shadow: 2px 2px 3px rgba(0, 0, 0, 0.3);
+  font: 12px/1.4 Arial, sans-serif;
+  color: #000;
+}
+.cite-tip[hidden] { display: none; }
+.cite-tip a { color: #000080; word-break: break-word; }
+.cite-tip-host { margin-top: 3px; color: #555; font-size: 11px; }
+.document-body .source-entry { scroll-margin-top: 24px; }
+.document-body .source-entry:target {
+  background: #ffffe1;
+  outline: 1px dotted #000080;
+}
+
+/* ── Highlights and the selection toolbar (highlights.ts) ──────────────── */
+.document-body mark.hl {
+  background: #ffff00;
+  color: inherit;
+  cursor: pointer;
+}
+.sel-toolbar {
+  position: fixed;
+  z-index: 25;
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  background: silver;
+  box-shadow: inset -1px -1px #0a0a0a, inset 1px 1px #dfdfdf, inset -2px -2px grey, inset 2px 2px #fff, 2px 2px 4px rgba(0, 0, 0, 0.3);
+}
+.sel-toolbar[hidden] { display: none; }
+.sel-toolbar button {
+  min-width: 0;
+  min-height: 0;
+  padding: 3px 8px;
+  font: 11px Arial, sans-serif;
+}
+
+/* ── Images open in the Image Viewer (images.ts) ───────────────────────── */
+.document-body img.zoomable { cursor: zoom-in; }
+.document-body img.zoomable:focus-visible { outline: 2px dotted #000080; outline-offset: 2px; }
+
+/* ── Related documents ─────────────────────────────────────────────────── */
+.related-docs {
+  margin-top: 2.2em;
+  padding-top: 1em;
+  border-top: 1px solid #ccc;
+}
+.document-body h2.related-docs-title {
+  margin: 0 0 0.6em;
+  font: bold 13px Arial, sans-serif;
+  color: #444;
+}
+.related-docs-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 6px;
+}
+.document-body a.related-doc {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 6px;
+  border: 1px solid transparent;
+  color: #000;
+  text-align: center;
+  text-decoration: none;
+  font: 12px/1.3 Arial, sans-serif;
+}
+.document-body a.related-doc img {
+  margin: 0;
+  image-rendering: pixelated;
+}
+.document-body a.related-doc:hover,
+.document-body a.related-doc:focus {
+  border: 1px dotted #000080;
+  background: rgba(0, 0, 128, 0.08);
+  outline: none;
+}
+.related-doc-date { color: #808080; font-size: 11px; }
+
+/* File menu: check marks and Recent Files */
+.win-dropdown li button.has-check { position: relative; padding-left: 20px; }
+.win-dropdown li button.has-check[aria-checked="true"]::before {
+  content: '✓';
+  position: absolute;
+  left: 6px;
+}
+.win-dropdown li button.recent-file {
+  max-width: 340px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.win-dropdown li button.recent-file u { margin-right: 6px; }
+
 .post-subscribe-section {
   margin-top: 1.5em;
   font-family: var(--doc-font-family, 'Times New Roman'), serif;
@@ -201,6 +473,11 @@
     box-shadow: none;
     margin: 0;
   }
+
+  .doc-status .st-words,
+  .reader-rail {
+    display: none;
+  }
 }
 
 /* Print styles */
@@ -210,6 +487,10 @@
   .w98-window .title-bar,
   .w98-window .resize-handle,
   .word97-toolbar,
+  .doc-map,
+  .doc-status,
+  .reader-rail,
+  .related-docs,
   .desktop-icons {
     display: none !important;
   }

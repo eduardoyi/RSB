@@ -16,6 +16,7 @@ import type {
 const SERVER_URL: string = import.meta.env.PUBLIC_PRESENCE_URL
   || (import.meta.env.DEV ? 'ws://localhost:8787/ws' : 'wss://rsb-presence.eduardoyi.workers.dev/ws');
 const CURSOR_INTERVAL_MS = 150;
+const READ_INTERVAL_MS = 3_000;   // reading position updates, at most
 const HIDDEN_DISCONNECT_MS = 2 * 60_000;
 const RECONNECT_MIN_MS = 2_000;
 const RECONNECT_MAX_MS = 60_000;
@@ -27,6 +28,7 @@ type ServerMessage =
   | { t: 'join'; user: PresenceUser }
   | { t: 'leave'; id: string }
   | { t: 'cur'; id: string; x: number | null; y: number | null }
+  | { t: 'read'; id: string; path: string | null; pos: number | null }
   | { t: 'name'; id: string; name: string }
   | { t: 'hits'; hits: number }
   | { t: 'chat'; msg: ChatMessage }
@@ -160,6 +162,14 @@ function startPresence(): void {
         renderCursor(msg.id);
         return;
       }
+      case 'read': {
+        const user = users.get(msg.id);
+        if (!user) return;
+        user.path = msg.path;
+        user.pos = msg.pos;
+        emit({ t: 'read', user });
+        return;
+      }
       case 'name': {
         const user = msg.id === me?.id ? me : users.get(msg.id);
         if (!user) return;
@@ -281,6 +291,40 @@ function startPresence(): void {
     else location.href = '/chat';
   });
 
+  // ── Reading position (post windows, src/scripts/reader/live.ts) ──────────
+
+  let reading: { path: string | null; pos: number | null } = { path: null, pos: null };
+  let readSent = '';
+  let readTimer = 0;
+  let readLast = 0;
+
+  function flushReading(): void {
+    readTimer = 0;
+    const key = `${reading.path}|${reading.pos === null ? '' : reading.pos.toFixed(2)}`;
+    if (key === readSent || !connected) return;
+    readSent = key;
+    readLast = Date.now();
+    send({ t: 'read', path: reading.path, pos: reading.pos });
+  }
+
+  function setReading(path: string | null, pos: number | null): void {
+    reading = { path, pos: path ? pos : null };
+    // Switching posts goes out straight away; scrolling at most every few seconds
+    const pathChanged = !readSent.startsWith(`${path}|`);
+    const wait = pathChanged ? 0 : READ_INTERVAL_MS - (Date.now() - readLast);
+    if (wait <= 0) { clearTimeout(readTimer); flushReading(); }
+    else if (!readTimer) readTimer = window.setTimeout(flushReading, wait);
+  }
+
+  function stopReading(path: string): void {
+    if (reading.path === path) setReading(null, null);
+  }
+
+  // After a reconnect, say again what we're reading
+  listeners.add((e) => {
+    if (e.t === 'status' && e.connected) { readSent = ''; flushReading(); }
+  });
+
   // ── API for the Chat and Guestbook windows ───────────────────────────────
 
   const api: PresenceApi = {
@@ -292,6 +336,8 @@ function startPresence(): void {
       listeners.add(fn);
       return () => { listeners.delete(fn); };
     },
+    setReading,
+    stopReading,
     setName(newName) {
       name = newName.trim().slice(0, 20) || name;
       try { localStorage.setItem(NAME_KEY, name); } catch {}

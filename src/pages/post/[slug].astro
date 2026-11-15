@@ -5,6 +5,7 @@ import Word97Toolbar from '../../components/Word97Toolbar.astro';
 import PostAudioPlayer from '../../components/PostAudioPlayer.astro';
 import { render } from 'astro:content';
 import { getPublishedPosts } from '../../utils/posts';
+import { relatedPosts } from '../../utils/related';
 import '../../styles/post.css';
 
 export async function getStaticPaths() {
@@ -24,6 +25,18 @@ const windowPath = `/post/${slug}`;
 const authorName = post.data.author || 'Eduardo Yi';  // author may be ''
 
 const postUrl = new URL(windowPath, Astro.site);
+
+// For the reader scripts (src/scripts/reader/): Recent Files falls back to
+// the latest posts; Related documents are the most similar ones.
+const allPosts = await getPublishedPosts();
+const postPath = (p: typeof post) => `/post/${p.data.slug || p.id}`;
+const related = relatedPosts(post, allPosts);
+const readerData = {
+  path: windowPath,
+  title: post.data.title,
+  posts: allPosts.map(p => ({ path: postPath(p), title: p.data.title, standalone: p.data.layout === 'standalone' })),
+};
+const shortDate = (d: Date) => d.toLocaleDateString('en-US', { year: 'numeric', month: '2-digit', day: '2-digit' });
 const schema = {
   '@context': 'https://schema.org',
   '@type': 'BlogPosting',
@@ -69,9 +82,16 @@ const schema = {
     defaultY={30}
     noBodyScroll={true}
   >
-    <div style="display:flex;flex-direction:column;height:100%;overflow:hidden;">
+    <div class="doc-shell">
       <Word97Toolbar windowPath={windowPath} postUrl={String(postUrl)} />
-      <div class="document-wrapper">
+      <div class="document-main">
+        <!-- Word 97's Document Map: the post's headings, current one highlighted -->
+        <nav class="doc-map" id="doc-map" aria-label="Document Map" hidden>
+          <div class="doc-map-title">Document Map</div>
+          <ul class="doc-map-list" id="doc-map-list"></ul>
+        </nav>
+        <div class="document-pane">
+      <div class="document-wrapper" id="document-wrapper">
         <article class="document-body font-normal">
           {post.data.featured_image && (
             <img
@@ -95,6 +115,25 @@ const schema = {
           )}
           <Content />
 
+          {related.length > 0 && (
+            <section class="related-docs" aria-labelledby="related-docs-title">
+              <h2 id="related-docs-title" class="related-docs-title">Related documents</h2>
+              <div class="related-docs-list">
+                {related.map(r => (
+                  <!-- Interactive explainers are full pages: they replace the desktop -->
+                  <a class="related-doc" href={postPath(r)} target={r.data.layout === 'standalone' ? '_top' : undefined}>
+                    <img
+                      src={r.data.layout === 'standalone' ? '/icons/win98/html.ico' : '/icons/win98/notepad_file.ico'}
+                      alt="" width="32" height="32"
+                    />
+                    <span class="related-doc-title">{r.data.title}</span>
+                    <span class="related-doc-date">{shortDate(r.data.date)}</span>
+                  </a>
+                ))}
+              </div>
+            </section>
+          )}
+
           <div class="post-subscribe-section">
             <hr class="post-title-sep" style="margin-top:2em;" />
             <div id="post-subscribe-form-area">
@@ -117,8 +156,25 @@ const schema = {
           </div>
         </article>
       </div>
+          <!-- Where other readers are in this post (src/scripts/reader/live.ts) -->
+          <div class="reader-rail" id="reader-rail" aria-hidden="true"></div>
+          <div class="doc-dialog" id="doc-dialog" hidden></div>
+        </div>
+      </div>
+      <!-- Word 97 status bar (src/scripts/reader/status.ts) -->
+      <div class="status-bar doc-status" id="doc-status">
+        <p class="status-bar-field" id="st-page">Page 1</p>
+        <p class="status-bar-field" id="st-pct">0%</p>
+        <p class="status-bar-field" id="st-left"></p>
+        <p class="status-bar-field st-words" id="st-words"></p>
+        <p class="status-bar-field st-readers" id="st-readers" hidden></p>
+      </div>
     </div>
   </Window>
+  <script type="application/json" id="reader-data" set:html={JSON.stringify(readerData).replace(/</g, '\\u003c')}></script>
+  <script>
+    import '../../scripts/reader/index.ts';
+  </script>
   <script>
     // Newsletter form inside post document
     (function () {

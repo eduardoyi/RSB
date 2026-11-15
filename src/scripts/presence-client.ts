@@ -8,6 +8,8 @@ export interface PresenceUser {
   color: string;
   x: number | null;
   y: number | null;
+  path?: string | null;  // post they're reading
+  pos?: number | null;   // how far through it, 0–1
 }
 
 export interface ChatMessage {
@@ -33,6 +35,7 @@ export type PresenceEvent =
   | { t: 'join'; user: PresenceUser }
   | { t: 'leave'; user: PresenceUser }
   | { t: 'rename'; user: PresenceUser; old: string }
+  | { t: 'read'; user: PresenceUser }
   | { t: 'hits'; hits: number }
   | { t: 'chat'; msg: ChatMessage }
   | { t: 'chat-history'; msgs: ChatMessage[] }
@@ -50,6 +53,11 @@ export interface PresenceApi {
   readonly hits: number;
   subscribe(listener: (e: PresenceEvent) => void): () => void;
   setName(name: string): void;
+  /** Tell others which post you're reading and how far in (null: none). */
+  setReading(path: string | null, pos: number | null): void;
+  /** A post window closed: stop showing you as its reader, unless you've
+   *  since moved on to another post (another window). */
+  stopReading(path: string): void;
   chat(text: string): void;
   requestChatHistory(): void;
   requestGuestbook(): void;

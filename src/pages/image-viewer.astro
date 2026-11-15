@@ -1,0 +1,252 @@
+---
+import DesktopLayout from '../layouts/DesktopLayout.astro';
+import Window from '../components/Window.astro';
+import '../styles/menubar.css';
+---
+<DesktopLayout title="Image Viewer — Real Serious Business">
+  <Window
+    title="Image Viewer"
+    icon="/icons/win98/kodak_imaging.ico"
+    path="/image-viewer"
+    backHref="/"
+    defaultWidth={820}
+    defaultHeight={620}
+    noBodyScroll={true}
+  >
+    <!-- Opened from a post with ?src=<image>&caption=…&from=<post title>
+         (src/scripts/reader/images.ts) -->
+    <div class="iv">
+      <div class="iv-toolbar" role="toolbar" aria-label="Zoom">
+        <button type="button" data-zoom="in" title="Zoom In">Zoom In</button>
+        <button type="button" data-zoom="out" title="Zoom Out">Zoom Out</button>
+        <span class="iv-sep" aria-hidden="true"></span>
+        <button type="button" data-zoom="fit" title="Best Fit">Best Fit</button>
+        <button type="button" data-zoom="actual" title="Actual Size">Actual Size</button>
+        <span class="iv-zoom" id="iv-zoom" aria-live="polite">100%</span>
+      </div>
+      <div class="iv-canvas" id="iv-canvas" tabindex="0">
+        <img id="iv-img" alt="" draggable="false" />
+        <p class="iv-message" id="iv-message" hidden></p>
+      </div>
+      <div class="status-bar iv-status">
+        <p class="status-bar-field iv-caption" id="iv-caption">Loading…</p>
+        <p class="status-bar-field" id="iv-size"></p>
+      </div>
+    </div>
+  </Window>
+</DesktopLayout>
+
+<script>
+  const ZOOM_STEPS = [0.1, 0.17, 0.25, 0.33, 0.5, 0.67, 0.75, 1, 1.5, 2, 3, 4, 6, 8];
+
+  const canvas = document.getElementById('iv-canvas')!;
+  const img = document.getElementById('iv-img') as HTMLImageElement;
+  const zoomLabel = document.getElementById('iv-zoom')!;
+  const captionEl = document.getElementById('iv-caption')!;
+  const sizeEl = document.getElementById('iv-size')!;
+  const message = document.getElementById('iv-message')!;
+
+  const params = new URLSearchParams(location.search);
+  const caption = params.get('caption') ?? '';
+  const from = params.get('from') ?? '';
+
+  // Only pictures from this site and its media buckets (the R2 hosts in
+  // worker/wrangler.toml), so nobody can dress up a link to this page with
+  // someone else's image
+  const IMAGE_HOSTS = [
+    location.host,
+    'pub-54fd8d7ed7d74876bf7af598d20e0c7b.r2.dev',
+    'pub-38f0f370b6cc492f84909cfc294bbc8a.r2.dev',
+  ];
+  function safeSrc(raw: string | null): string | null {
+    if (!raw) return null;
+    try {
+      const url = new URL(raw, location.origin);
+      return /^https?:$/.test(url.protocol) && IMAGE_HOSTS.includes(url.host) ? url.href : null;
+    } catch {
+      return null;
+    }
+  }
+
+  let zoom = 1;
+  let fitted = true;
+
+  function fitZoom(): number {
+    const w = img.naturalWidth || 1, h = img.naturalHeight || 1;
+    return Math.min((canvas.clientWidth - 24) / w, (canvas.clientHeight - 24) / h);
+  }
+
+  function setZoom(z: number, keepFit = false): void {
+    // Keep the point at the centre of the view in the centre after zooming
+    const cx = (canvas.scrollLeft + canvas.clientWidth / 2) / (img.offsetWidth || 1);
+    const cy = (canvas.scrollTop + canvas.clientHeight / 2) / (img.offsetHeight || 1);
+    zoom = Math.min(8, Math.max(0.05, z));
+    fitted = keepFit;
+    img.style.width = Math.round(img.naturalWidth * zoom) + 'px';
+    img.style.height = Math.round(img.naturalHeight * zoom) + 'px';
+    zoomLabel.textContent = Math.round(zoom * 100) + '%';
+    canvas.scrollLeft = cx * img.offsetWidth - canvas.clientWidth / 2;
+    canvas.scrollTop = cy * img.offsetHeight - canvas.clientHeight / 2;
+  }
+
+  function step(dir: 1 | -1): void {
+    const next = dir > 0
+      ? ZOOM_STEPS.find(s => s > zoom + 0.001)
+      : [...ZOOM_STEPS].reverse().find(s => s < zoom - 0.001);
+    if (next) setZoom(next);
+  }
+
+  document.querySelectorAll<HTMLButtonElement>('[data-zoom]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      switch (btn.dataset.zoom) {
+        case 'in': step(1); break;
+        case 'out': step(-1); break;
+        case 'fit': setZoom(fitZoom(), true); break;
+        case 'actual': setZoom(1); break;
+      }
+    });
+  });
+
+  // Double-click flips between Best Fit and Actual Size
+  img.addEventListener('dblclick', () => (fitted ? setZoom(1) : setZoom(fitZoom(), true)));
+
+  // Ctrl/⌘ + wheel zooms; plain wheel scrolls as usual
+  canvas.addEventListener('wheel', (e) => {
+    if (!e.ctrlKey && !e.metaKey) return;
+    e.preventDefault();
+    step(e.deltaY < 0 ? 1 : -1);
+  }, { passive: false });
+
+  canvas.addEventListener('keydown', (e) => {
+    if (e.key === '+' || e.key === '=') step(1);
+    else if (e.key === '-') step(-1);
+    else if (e.key === '0') setZoom(fitZoom(), true);
+  });
+
+  // Drag to pan a zoomed-in picture
+  let drag: { x: number; y: number; left: number; top: number } | null = null;
+  canvas.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    drag = { x: e.clientX, y: e.clientY, left: canvas.scrollLeft, top: canvas.scrollTop };
+    canvas.setPointerCapture(e.pointerId);
+    canvas.classList.add('dragging');
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    canvas.scrollLeft = drag.left - (e.clientX - drag.x);
+    canvas.scrollTop = drag.top - (e.clientY - drag.y);
+  });
+  const endDrag = () => { drag = null; canvas.classList.remove('dragging'); };
+  canvas.addEventListener('pointerup', endDrag);
+  canvas.addEventListener('pointercancel', endDrag);
+
+  new ResizeObserver(() => { if (fitted && img.naturalWidth) setZoom(fitZoom(), true); }).observe(canvas);
+
+  const src = safeSrc(params.get('src'));
+  if (!src) {
+    message.textContent = 'No picture to show.';
+    message.hidden = false;
+    captionEl.textContent = 'Ready';
+  } else {
+    img.alt = caption;
+    img.addEventListener('load', () => {
+      sizeEl.textContent = `${img.naturalWidth} × ${img.naturalHeight}`;
+      setZoom(Math.min(1, fitZoom()), true);
+    });
+    img.addEventListener('error', () => {
+      message.textContent = 'This picture could not be opened.';
+      message.hidden = false;
+      img.hidden = true;
+    });
+    img.src = src;
+    captionEl.textContent = caption || (from ? `From “${from}”` : decodeURIComponent(src.split('/').pop() ?? ''));
+    captionEl.title = captionEl.textContent;
+  }
+</script>
+
+<style is:global>
+  .iv {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    background: silver;
+  }
+
+  .iv-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 4px;
+    border-bottom: 1px solid #808080;
+    box-shadow: 0 1px 0 #fff;
+    font-size: 11px;
+  }
+
+  .iv-toolbar button {
+    min-width: 0;
+    min-height: 0;
+    padding: 3px 8px;
+    font-size: 11px;
+  }
+
+  .iv-sep {
+    width: 2px;
+    height: 18px;
+    margin: 0 2px;
+    border-left: 1px solid #808080;
+    border-right: 1px solid #fff;
+  }
+
+  .iv-zoom {
+    margin-left: auto;
+    padding: 2px 8px;
+    min-width: 46px;
+    text-align: right;
+    box-shadow: inset -1px -1px #fff, inset 1px 1px grey;
+  }
+
+  /* Grey backdrop, picture centred, scrollable when zoomed in. Auto margins
+     (not grid centring) so a zoomed-in picture can scroll to every edge. */
+  .iv-canvas {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    padding: 12px;
+    overflow: auto;
+    background: #808080;
+    box-shadow: inset 1px 1px #404040;
+    cursor: grab;
+    outline: none;
+  }
+
+  .iv-canvas.dragging {
+    cursor: grabbing;
+  }
+
+  .iv-canvas img {
+    display: block;
+    max-width: none;
+    flex-shrink: 0;
+    margin: auto;
+    box-shadow: 2px 2px 6px rgba(0, 0, 0, 0.5);
+    user-select: none;
+  }
+
+  .iv-message {
+    margin: auto;
+    color: #fff;
+    font-size: 13px;
+  }
+
+  .iv-status {
+    flex-shrink: 0;
+  }
+
+  .iv-caption {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+</style>

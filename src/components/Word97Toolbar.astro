@@ -23,10 +23,15 @@ const { windowPath, postUrl } = Astro.props;
     <!-- File dropdown -->
     <ul class="win-dropdown" id="menu-file">
       <li><button onclick="window.print()">Print...</button></li>
+      <li class="win-dropdown-sep"></li>
+      <!-- Recent Files: filled in by src/scripts/reader/recent.ts -->
+      <li class="win-dropdown-sep" id="recent-files-end"></li>
+      <li><button id="btn-close-doc">Close</button></li>
     </ul>
 
     <!-- View dropdown -->
     <ul class="win-dropdown" id="menu-view">
+      <li><button id="btn-doc-map" class="has-check" aria-checked="false">Document Map</button></li>
       <li><button id="btn-toc" class="has-arrow">Table of Contents</button></li>
       <li class="win-dropdown-sep"></li>
       <li><button id="btn-reset-window">Reset Window</button></li>

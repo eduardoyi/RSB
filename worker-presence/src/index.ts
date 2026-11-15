@@ -37,6 +37,8 @@ interface Conn {
   color: string;
   x: number | null;    // cursor position as a fraction of the visitor's desktop
   y: number | null;
+  path: string | null; // the post they're reading ("/post/slug")…
+  pos: number | null;  // …and how far through it, 0–1
   joined: boolean;     // has sent "hello"
   lastChat: number;
   lastName: number;
@@ -46,6 +48,7 @@ interface Conn {
 type ClientMessage =
   | { t: 'hello'; name?: string; visit?: boolean }
   | { t: 'cur'; x: number | null; y: number | null }
+  | { t: 'read'; path: string | null; pos: number | null }
   | { t: 'name'; name: string }
   | { t: 'chat'; text: string }
   | { t: 'chat-history' }
@@ -72,7 +75,12 @@ function noLinks(s: string): string {
 }
 
 function publicUser(c: Conn) {
-  return { id: c.id, name: c.name, color: c.color, x: c.x, y: c.y };
+  return { id: c.id, name: c.name, color: c.color, x: c.x, y: c.y, path: c.path, pos: c.pos };
+}
+
+/** A post path, or null for anything else. */
+function postPath(v: unknown): string | null {
+  return typeof v === 'string' && /^\/post\/[\w-]{1,120}\/?$/.test(v) ? v.replace(/\/$/, '') : null;
 }
 
 function fraction(v: unknown): number | null {
@@ -118,6 +126,8 @@ export class Room extends DurableObject<Env> {
       color: COLORS[Math.floor(Math.random() * COLORS.length)],
       x: null,
       y: null,
+      path: null,
+      pos: null,
       joined: false,
       lastChat: 0,
       lastName: 0,
@@ -161,6 +171,15 @@ export class Room extends DurableObject<Env> {
         if (conn.y === null) conn.x = null;
         ws.serializeAttachment(conn);
         this.broadcast({ t: 'cur', id: conn.id, x: conn.x, y: conn.y }, ws);
+        return;
+      }
+
+      case 'read': {
+        if (!conn.joined) return;
+        conn.path = postPath(msg.path);
+        conn.pos = conn.path ? fraction(msg.pos) : null;
+        ws.serializeAttachment(conn);
+        this.broadcast({ t: 'read', id: conn.id, path: conn.path, pos: conn.pos }, ws);
         return;
       }
 

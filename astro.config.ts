@@ -54,6 +54,59 @@ function rehypeFigure() {
     })(tree);
   };
 }
+// Turn "[12]" citations into links to entry 12 of the post's Sources list,
+// carrying the source's title and URL for the reader's hover tooltips
+// (src/scripts/reader/citations.ts). Sources are paragraphs like
+// "[12] Title — https://…" after a heading that says "Sources".
+function rehypeCitations() {
+  const textOf = (n: any): string =>
+    n.type === 'text' ? n.value : (n.children ?? []).map(textOf).join('');
+  const firstLink = (n: any): any =>
+    n.type === 'element' && n.tagName === 'a' ? n : (n.children ?? []).map(firstLink).find(Boolean);
+  const SKIP = new Set(['a', 'code', 'pre', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6']);
+
+  return function transform(tree: any) {
+    const top = tree.children ?? [];
+    const at = top.findIndex((n: any) =>
+      n.type === 'element' && /^h[2-4]$/.test(n.tagName) && textOf(n).trim().toLowerCase() === 'sources');
+    if (at === -1) return;
+
+    const sources = new Map<string, { title: string; url: string }>();
+    for (const n of top.slice(at + 1)) {
+      if (n.type !== 'element' || n.tagName !== 'p') continue;
+      const m = /^\s*\[(\d+)\]\s*([\s\S]*)$/.exec(textOf(n));
+      if (!m) continue;
+      const title = m[2].replace(/https?:\/\/\S+/g, '').split(/\s+[—–]\s+/)[0].trim();
+      sources.set(m[1], { title, url: firstLink(n)?.properties?.href ?? '' });
+      n.properties = { ...n.properties, id: `source-${m[1]}`, className: ['source-entry'] };
+    }
+    if (!sources.size) return;
+
+    (function wrap(node: any) {
+      if (!node.children || (node.type === 'element' && SKIP.has(node.tagName))) return;
+      const out: any[] = [];
+      for (const child of node.children) {
+        if (child.type !== 'text') { wrap(child); out.push(child); continue; }
+        let last = 0;
+        for (const m of child.value.matchAll(/\[(\d+)\]/g)) {
+          const src = sources.get(m[1]);
+          if (!src) continue;
+          if (m.index > last) out.push({ type: 'text', value: child.value.slice(last, m.index) });
+          out.push({
+            type: 'element',
+            tagName: 'a',
+            properties: { href: `#source-${m[1]}`, className: ['cite'], dataTitle: src.title, dataUrl: src.url },
+            children: [{ type: 'text', value: m[0] }],
+          });
+          last = m.index + m[0].length;
+        }
+        out.push(last ? { type: 'text', value: child.value.slice(last) } : child);
+      }
+      node.children = out;
+    })({ children: top.slice(0, at) });
+  };
+}
+
 import matter from 'gray-matter';
 
 function cloudflareRedirects() {
@@ -140,13 +193,14 @@ export default defineConfig({
         !page.includes('/ms-dos') &&
         !page.includes('/paint') &&
         !page.includes('/display-properties') &&
+        !page.includes('/image-viewer') &&
         !page.includes('/games/'),
     }),
     cloudflareRedirects(),
   ],
   markdown: {
     syntaxHighlight: false,
-    rehypePlugins: [rehypeLazyImages, rehypeFigure],
+    rehypePlugins: [rehypeLazyImages, rehypeFigure, rehypeCitations],
   },
   vite: {
     plugins: [
