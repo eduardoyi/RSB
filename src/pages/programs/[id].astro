@@ -15,7 +15,7 @@ const { prog } = Astro.props;
 const { title, version, description, splash_image, launcher_image, launch_label, launch_url } = prog.data;
 const host = new URL(launch_url).hostname.replace(/^www\./, '');
 ---
-<DesktopLayout title={`${title} — Real Serious Business`} description={description} ogImage={launcher_image}>
+<DesktopLayout title={`${title} — Real Serious Business`} description={description} ogImage={`/og/program-${prog.data.id}.jpg`}>
   <Window
     title={title}
     icon={splash_image ?? '/icons/win98/executable.ico'}

@@ -21,7 +21,7 @@ const { post } = Astro.props;
 const { Content } = await render(post);
 const slug = post.data.slug || post.id;
 const windowPath = `/post/${slug}`;
-const authorName = post.data.author ?? 'Eduardo Yi';
+const authorName = post.data.author || 'Eduardo Yi';  // author may be ''
 
 const postUrl = new URL(windowPath, Astro.site);
 const schema = {
@@ -51,7 +51,7 @@ const schema = {
 <DesktopLayout
   title={`${post.data.title} — Real Serious Business`}
   description={post.data.description}
-  ogImage={post.data.featured_image}
+  ogImage={`/og/${slug}.jpg`}
   ogType="article"
 >
   <script type="application/ld+json" slot="head" set:html={JSON.stringify(schema)} />

@@ -22,7 +22,7 @@ const explainers = import.meta.glob<string>('../../explainers/*.html', {
 
 const { post } = Astro.props;
 const slug = post.data.slug || post.id;
-const authorName = post.data.author ?? 'Eduardo Yi';
+const authorName = post.data.author || 'Eduardo Yi';  // author may be ''
 const source = explainers[`../../explainers/${slug}.html`];
 if (!source) {
   throw new Error(`Standalone post "${slug}" has no src/explainers/${slug}.html`);
@@ -69,7 +69,7 @@ const schema = {
 <StandaloneLayout
   title={`${post.data.title} — Real Serious Business`}
   description={post.data.description}
-  ogImage={post.data.featured_image}
+  ogImage={`/og/${slug}.jpg`}
   ogType="article"
 >
   <script type="application/ld+json" slot="head" set:html={JSON.stringify(schema)} />
