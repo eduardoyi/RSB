@@ -58,6 +58,7 @@ function wrap(start: number, end: number, id: string): void {
         const mark = document.createElement('mark');
         mark.className = 'hl';
         mark.dataset.hl = id;
+        mark.title = 'Click to remove or share this highlight';
         target.replaceWith(mark);
         mark.appendChild(target);
       }
@@ -111,8 +112,23 @@ function showToolbar(rect: DOMRect, buttons: [string, () => void][]): void {
   toolbar.style.top = (above > 4 ? above : rect.bottom + 6) + 'px';
 }
 
+// The toolbar is showing Remove Highlight for a clicked highlight: there's
+// no selection then, so selection checks mustn't hide it
+let markMenu = false;
+
 function hideToolbar(): void {
   toolbar.hidden = true;
+  markMenu = false;
+}
+
+function showMarkMenu(mark: HTMLElement): void {
+  const id = mark.dataset.hl!;
+  const text = highlights.find(h => h.id === id)?.text ?? mark.textContent ?? '';
+  showToolbar(mark.getBoundingClientRect(), [
+    ['Remove Highlight', () => removeHighlight(id)],
+    ['Share Quote', () => shareQuote(text)],
+  ]);
+  markMenu = true;
 }
 
 /** The current selection, if it's a usable passage of the post. */
@@ -154,7 +170,10 @@ function removeHighlight(id: string): void {
 
 function check(): void {
   const passage = selectedPassage();
-  if (!passage) { hideToolbar(); return; }
+  if (!passage) {
+    if (!markMenu) hideToolbar();
+    return;
+  }
   showToolbar(passage.range.getBoundingClientRect(), [
     ['Highlight', () => addHighlight(passage.range, passage.text)],
     ['Share Quote', () => shareQuote(passage.text)],
@@ -163,26 +182,29 @@ function check(): void {
 
 let checkTimer = 0;
 const checkSoon = (delay = 10) => { clearTimeout(checkTimer); checkTimer = window.setTimeout(check, delay); };
-document.addEventListener('mouseup', (e) => { if (!toolbar.contains(e.target as Node)) checkSoon(); });
+document.addEventListener('mouseup', (e) => {
+  if (toolbar.contains(e.target as Node)) return;
+  // A click (not a drag) on a highlight: offer to remove or share it
+  const mark = (e.target as Element).closest?.<HTMLElement>('mark.hl');
+  if (mark && getSelection()?.isCollapsed) {
+    clearTimeout(checkTimer);
+    showMarkMenu(mark);
+    return;
+  }
+  checkSoon();
+});
+// Clicking anywhere else closes the highlight menu
+document.addEventListener('pointerdown', (e) => {
+  if (markMenu && !toolbar.contains(e.target as Node)) hideToolbar();
+});
 document.addEventListener('keyup', (e) => { if (e.shiftKey || e.key === 'Shift') checkSoon(); });
 // Touch selection handles only report through selectionchange
 document.addEventListener('selectionchange', () => {
   if (matchMedia('(pointer: coarse)').matches) checkSoon(400);
-  else if (getSelection()?.isCollapsed && !toolbar.matches(':hover')) hideToolbar();
+  else if (getSelection()?.isCollapsed && !toolbar.matches(':hover') && !markMenu) hideToolbar();
 });
 scroller.addEventListener('scroll', hideToolbar, { passive: true });
 
-// Click a highlight (with nothing selected) to remove or share it
-body.addEventListener('click', (e) => {
-  const mark = (e.target as Element).closest<HTMLElement>('mark.hl');
-  if (!mark || !getSelection()?.isCollapsed) return;
-  const id = mark.dataset.hl!;
-  const text = highlights.find(h => h.id === id)?.text ?? mark.textContent ?? '';
-  setTimeout(() => showToolbar(mark.getBoundingClientRect(), [
-    ['Remove Highlight', () => removeHighlight(id)],
-    ['Share Quote', () => shareQuote(text)],
-  ]));
-});
 
 // ── Share Quote ────────────────────────────────────────────────────────────
 
