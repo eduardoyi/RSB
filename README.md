@@ -98,14 +98,14 @@ Set these in the `worker` directory:
 cd /Users/eduardoyi/Coding/RSB/worker
 npx wrangler secret put PUBLISH_TOKEN
 npx wrangler secret put GITHUB_TOKEN
-npx wrangler secret put KIT_API_KEY
+npx wrangler secret put MOS_EMAIL_INGEST_KEY
 ```
 
 What they are for:
 
 - `PUBLISH_TOKEN`: protects the external `POST /api/posts` publish endpoint
 - `GITHUB_TOKEN`: GitHub token with repository contents write access for `eduardoyi/RSB`
-- `KIT_API_KEY`: newsletter subscription proxy key
+- `MOS_EMAIL_INGEST_KEY`: mOS Email signup key, used by `POST /api/subscribe`
 
 ### GitHub Token Scope
 

@@ -6,7 +6,8 @@ export interface Env {
   PUBLISH_TOKEN: string;
   GITHUB_TOKEN: string;
   ALLOWED_ORIGIN: string;
-  KIT_API_KEY: string;
+  MOS_EMAIL_SUBSCRIBE_URL: string;
+  MOS_EMAIL_INGEST_KEY: string;
   PUBLIC_R2_URL: string; // e.g. https://pub-54fd8d7ed7d74876bf7af598d20e0c7b.r2.dev
   LEGACY_PUBLIC_R2_URLS?: string; // comma-separated older public R2 base URLs to treat as already hosted
 }
@@ -1159,39 +1160,44 @@ export default {
       return new Response(object.body, { status: 200, headers });
     }
 
-    // POST /api/subscribe — proxy to Kit API v4
+    // POST /api/subscribe — proxy to mOS Email. A new signup starts the welcome email there.
     if (request.method === 'POST' && pathname === '/api/subscribe') {
-      let body: { email_address?: string };
+      let body: { email_address?: unknown };
       try {
-        body = (await request.json()) as { email_address?: string };
+        body = (await request.json()) as { email_address?: unknown };
       } catch {
         return jsonResponse({ error: 'Invalid JSON' }, 400, cors);
       }
-      if (!body.email_address) return jsonResponse({ error: 'email_address required' }, 400, cors);
+      const email = typeof body?.email_address === 'string' ? body.email_address.trim() : '';
+      if (!email) return jsonResponse({ error: 'email_address required' }, 400, cors);
 
-      const kitHeaders = {
-        'Content-Type': 'application/json',
-        'X-Kit-Api-Key': env.KIT_API_KEY,
-      };
-
-      const kitRes = await fetch('https://api.kit.com/v4/subscribers', {
-        method: 'POST',
-        headers: kitHeaders,
-        body: JSON.stringify({ email_address: body.email_address }),
-      });
-      const data = (await kitRes.json()) as { subscriber?: { id: number } };
-
-      // Apply "Joined Newsletter" tag
-      const subscriberId = data.subscriber?.id;
-      if (kitRes.ok && subscriberId) {
-        await fetch('https://api.kit.com/v4/tags/17192988/subscribers', {
+      let res: Response;
+      try {
+        res = await fetch(env.MOS_EMAIL_SUBSCRIBE_URL, {
           method: 'POST',
-          headers: kitHeaders,
-          body: JSON.stringify({ id: subscriberId }),
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${env.MOS_EMAIL_INGEST_KEY}`,
+          },
+          body: JSON.stringify({
+            email,
+            consent: true,
+            tags: ['Joined Newsletter'],
+            source: 'realseriousbusiness.com',
+          }),
         });
+      } catch (err) {
+        console.error('mOS Email subscribe failed', err);
+        return jsonResponse({ error: 'Subscription failed' }, 502, cors);
       }
+      if (!res.ok) {
+        console.error('mOS Email subscribe failed', res.status);
+        return jsonResponse({ error: 'Subscription failed' }, res.status === 400 ? 400 : 502, cors);
+      }
+      const data = (await res.json().catch(() => null)) as { subscribed?: boolean } | null;
+      if (data?.subscribed === false) return jsonResponse({ error: 'Subscription failed' }, 409, cors);
 
-      return jsonResponse(data, kitRes.status, cors);
+      return jsonResponse({ ok: true }, 200, cors);
     }
 
     return new Response('Not found', { status: 404 });
