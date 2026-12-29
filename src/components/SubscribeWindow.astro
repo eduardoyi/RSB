@@ -126,6 +126,7 @@
         body:    JSON.stringify({ email_address: email }),
       });
       if (res.ok) {
+        if (window.mos) window.mos('identify', email);
         document.getElementById('subscribe-form-area').style.display = 'none';
         document.getElementById('subscribe-success').style.display   = 'block';
       } else {

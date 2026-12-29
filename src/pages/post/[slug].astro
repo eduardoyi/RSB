@@ -207,6 +207,7 @@ const schema = {
             body: JSON.stringify({ email_address: email }),
           });
           if (res.ok) {
+            (window as any).mos?.('identify', email);
             formArea!.style.display = 'none';
             successArea!.style.display = 'block';
           } else {

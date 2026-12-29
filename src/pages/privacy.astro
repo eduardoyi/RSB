@@ -45,13 +45,35 @@ information you voluntarily provide.
 You can unsubscribe at any time using the link
 included in every email.
 
-Beyond the newsletter and the shared desktop
-features described below (live cursors, chat
-and guestbook), this site does not collect,
-store, or process any other personal data on
-a server.
+If you're a subscriber, this site also records
+which pages you visit (see below).
 
-  - No cookies from this site
+Beyond the newsletter, those visits and the
+shared desktop features described below (live
+cursors, chat and guestbook), this site does
+not collect, store, or process any other
+personal data on a server.
+
+NEWSLETTER SUBSCRIBERS: PAGES YOU VISIT
+----------------------------------------
+
+If you subscribe here, or click a link in one
+of the newsletter's emails, mOS Email can
+recognize you on this site. It then records the
+pages you visit and when, linked to your email
+address, so I can see what subscribers find
+interesting.
+
+  - Visitors who aren't subscribers are not
+    recorded this way.
+  - To recognize you, it sets a cookie named
+    _mos_v that lasts up to 180 days.
+  - If your browser sends a Global Privacy
+    Control signal, nothing is recorded.
+  - You can turn it off in this browser. That
+    is remembered with a cookie for 180 days.
+
+<button type="button" id="mos-optout">Don't record my visits</button> <span id="mos-optout-status" role="status"></span>
 
 ANALYTICS
 ----------------------------------------
@@ -137,4 +159,13 @@ listed on this site.
       </div>
     </div>
   </Window>
+  <script is:inline>
+    document.getElementById('mos-optout').addEventListener('click', function () {
+      if (window.mos) window.mos('optOut');
+      var off = document.cookie.indexOf('_mos_optout=1') !== -1;
+      document.getElementById('mos-optout-status').textContent = off
+        ? 'Done. Visits are off.'
+        : "That didn't work. Please try again.";
+    });
+  </script>
 </DesktopLayout>

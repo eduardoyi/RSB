@@ -20,6 +20,16 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site);
 // Pages without their own image share the Win98-desktop card (src/og/)
 const ogImageUrl = new URL(ogImage ?? '/og/site.jpg', Astro.site);
 const isShareCard = ogImageUrl.pathname.startsWith('/og/');
+
+// Embedded windows hand their calls to the desktop page's tracker, which already
+// sees every window through history changes, so visits aren't counted twice.
+// The first line of the else branch is mOS's own snippet (clickminded email tracking).
+const mosTracking = `if (document.documentElement.classList.contains('rsb-embedded')) {
+  window.mos = function () { if (window.parent.mos) window.parent.mos.apply(null, arguments); };
+} else {
+  !function(m){try{var u=new URL(location.href),a=u.search.slice(1).split('&'),b=a.filter(function(x){var r=/^_mos(_check)?(?:=(.*))?$/.exec(x);if(!r)return true;m[r[1]||'_t']=r[2]});if(b.length<a.length){u.search=b.join('&');history.replaceState(history.state,'',u)}}catch(e){}}(window.mos=window.mos||function f(){(f.q=f.q||[]).push(arguments)});
+  (function (s) { s.async = true; s.src = 'https://s.figurehost.com/s/site_0v3vNawWCihEKAzCdzel2Geu.js'; document.head.appendChild(s); })(document.createElement('script'));
+}`;
 ---
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -57,6 +67,12 @@ const isShareCard = ogImageUrl.pathname.startsWith('/og/');
     }
   } catch (e) {}
 </script>
+
+{/* mOS Email website tracking: records which pages newsletter subscribers visit.
+    Must stay above PostHog: it removes the email-link token from the URL first. */}
+{import.meta.env.PROD && (
+  <script is:inline set:html={mosTracking} />
+)}
 
 <slot />
 
